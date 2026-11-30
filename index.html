@@ -7994,7 +7994,7 @@ function friendlyJumpToScorecardHole(n){
     const ko=$('knockoutSetupOptions'); if(ko)ko.style.display=isKnockout()?'block':'none';
     const specialToggle=$('compHoleSpecialsToggle'); if(specialToggle)specialToggle.style.display=isKnockout()?'none':'flex';
     const specials=$('compHoleSpecialsCard'); if(specials)specials.style.display=(!isKnockout() && $('compIncludeHoleSpecials')?.checked)?'block':'none';
-    const three=$('comp3s5sOption'); if(three)three.style.display=isKnockout()?'none':(competitionFormat==='Stableford'?'flex':'none');
+    const three=$('comp3s5sOption'); if(three)three.style.display=isKnockout()?'none':((competitionFormat==='Stableford'||competitionFormat==='Medal')?'flex':'none');
     ['cfStableford','cfMedal','cfMatch','cfKnockout','cfLeague'].forEach(id=>{const b=$(id);if(b)b.classList.toggle('on',id==='cfKnockout'?isKnockout():(!isKnockout() && ((id==='cfStableford'&&competitionFormat==='Stableford')||(id==='cfMedal'&&competitionFormat==='Medal')||(id==='cfMatch'&&competitionFormat==='Match Play')||(id==='cfLeague'&&competitionFormat==='Season League'))));});
   }
   const oldSetFormat=window.setCompetitionFormat;
