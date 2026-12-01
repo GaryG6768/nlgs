@@ -512,22 +512,38 @@ complete:scorers.length===expectedCount && missingScorers===0 && incompleteScore
         else halved++;
       }
 
-      const difference = holesWon[0] - holesWon[1];
-      const holesRemaining = Math.max(0, 18 - holesPlayed);
-      const matchFinished = difference !== 0 && Math.abs(difference) > holesRemaining;
+      
+      
+const lockedMatchResult = multiStatus && multiStatus.match_result
+  ? multiStatus.match_result
+  : null;
 
-      const safeName = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[ch]));
+const difference = holesWon[0] - holesWon[1];
+const holesRemaining = Math.max(0, 18 - holesPlayed);
+const matchFinished = !!lockedMatchResult ||
+  (difference !== 0 && Math.abs(difference) > holesRemaining);
 
-      let matchPosition = difference === 0
-        ? 'ALL SQUARE'
-        : safeName(game.players[difference > 0 ? 0 : 1]) + ' ' + Math.abs(difference) + ' UP';
+const safeName = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[ch]));
 
-      if (matchFinished) {
-        matchPosition = safeName(game.players[difference > 0 ? 0 : 1]) +
-          ' WINS ' + Math.abs(difference) + ' & ' + holesRemaining;
-      }
+let matchPosition;
+
+if (lockedMatchResult) {
+  matchPosition = safeName(lockedMatchResult.winner_name) +
+    ' WINS ' + safeName(lockedMatchResult.label);
+} else {
+  matchPosition = difference === 0
+    ? 'ALL SQUARE'
+    : safeName(game.players[difference > 0 ? 0 : 1]) +
+      ' ' + Math.abs(difference) + ' UP';
+
+  if (matchFinished) {
+    matchPosition = safeName(game.players[difference > 0 ? 0 : 1]) +
+      ' WINS ' + Math.abs(difference) + ' & ' + holesRemaining;
+  }
+}
+
 
       list.innerHTML =
         '<div class="card" style="margin:0 0 12px;border:2px solid var(--green2);text-align:center">' +
