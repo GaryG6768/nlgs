@@ -97,9 +97,30 @@
     if (el) el.textContent = value;
   }
 
+  
   function displayRounds(rounds) {
     const el = document.getElementById('nlgsWHSTestRounds');
     if (!el) return;
+
+    const courses = {
+      '2026-07-26': 'Rookery Park',
+      '2026-08-04': 'Royal Cromer',
+      '2026-08-06': 'Swaffham',
+      '2026-08-12': 'Royal Cromer',
+      '2026-08-25': 'Royal Cromer',
+      '2026-09-02': 'Royal Cromer',
+      '2026-09-03': 'Royal Cromer',
+      '2026-09-08': 'Royal Cromer',
+      '2026-09-14': 'Barnham Broom',
+      '2026-09-18': 'Woodhall Spa',
+      '2026-09-24': 'Royal Cromer',
+      '2026-09-27': 'Royal Cromer',
+      '2026-10-15': 'Royal Cromer',
+      '2026-10-16': 'Royal Norwich',
+      '2026-10-27': 'Felixstowe Ferry',
+      '2026-11-04': 'Royal Cromer',
+      '2026-12-01': 'Royal Cromer'
+    };
 
     el.innerHTML = rounds.map(function (round, index) {
       const date = new Date(round.date + 'T12:00:00');
@@ -107,15 +128,22 @@
         ? round.date
         : date.toLocaleDateString('en-GB');
 
+      const course = courses[round.date] || 'Course not matched';
+
       return `
         <div style="display:flex;justify-content:space-between;
-                    padding:7px 0;border-bottom:1px solid var(--line)">
-          <span>${index + 1}. ${dateText}</span>
+                    align-items:center;gap:10px;
+                    padding:9px 0;border-bottom:1px solid var(--line)">
+          <div>
+            <b>${index + 1}. ${course}</b>
+            <div class="small">${dateText}</div>
+          </div>
           <b>${round.diff.toFixed(1)}</b>
         </div>
       `;
     }).join('');
   }
+
 
   async function runTest() {
     if (loading) return;
