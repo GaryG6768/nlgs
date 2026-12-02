@@ -125,6 +125,23 @@
       .sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
   }
 
+  // Shared exclusion used by local history and every database import path.
+  // It prevents test medals/competitions/games being counted as handicap rounds.
+  const NLGS_TEST_COMPETITION_IDS=new Set([
+    'd7b3eb3e-6d0c-4715-999d-4aca51fc61b4',
+    '2edcb886-1fda-4b40-a3cc-efcec090d95b'
+  ]);
+
+  function isTestHandicapRound(round){
+    if(!round)return true;
+    const ids=[round.individualCompetitionId,round.competitionId,
+      round.knockoutCompetitionId].map(v=>String(v||''));
+    if(ids.some(id=>NLGS_TEST_COMPETITION_IDS.has(id)))return true;
+    const text=[round.competitionName,round.friendlyName,round.friendlyFormat,
+      round.resultSummary,round.courseName,round.course].map(v=>String(v||'').toLowerCase()).join(' ');
+    return /\btest\b|\btesting\b|stapleford\s+test/.test(text);
+  }
+
   function isRoger(){
     const m=getMember();
     return String(m&&(m.id||m.member_id)||'')===ROGER_ID;
@@ -177,7 +194,7 @@
     const cleaned=r.map(x=>{
       if(typeof x==='number') return {diff:x,source:'manual'};
       return x;
-    }).filter(x=>x&&Number.isFinite(Number(x.diff)))
+    }).filter(x=>x&&Number.isFinite(Number(x.diff))&&!isTestHandicapRound(x))
       .map(x=>({...x,diff:Number(x.diff)}));
     // Gary's tracker uses the verified 20-round master history. Ignore older
     // imported/manual/test records; only genuinely new rounds after 1 Dec 2026
@@ -207,9 +224,10 @@ if(String(m && (m.id||m.member_id) || '')==='776a7e18-c032-42b0-a9ca-57a56a8531c
              Number(x.diff)===15.9);
   });
 }
-  // Keep Gary's verified master list as the sole base record. Old test,
-  // manual and imported entries dated on or before 1 Dec 2026 are removed
-  // from this local tracker history; database competition/game records remain.
+  // Apply the same test-round exclusion before persisting local history.
+  r=r.filter(x=>!isTestHandicapRound(x));
+  // Keep Gary's verified master list as the sole base record. Old entries dated
+  // on or before 1 Dec 2026 are excluded; database records remain untouched.
   r=enforceGaryHistoryCutoff(r);
   const d=getAll();
   d[memberKey()]=r;
@@ -1000,6 +1018,8 @@ if(!Array.from({length:18},(_,i)=>Number(scoreMap[i+1])).every(v=>Number.isFinit
       const course=game.course_name||game.course||summary.course_name||'Golf course';
       const format=game.format||summary.format||'Friendly Game';
       const date=game.game_date||game.date||game.completed_at||summary.game_date||summary.date||new Date().toISOString();
+      if(isTestHandicapRound({friendlyName:'Friendly Game — '+course,friendlyFormat:format}))continue;
+      if(isGaryGudgeon()&&String(date).slice(0,10)<=GARY_HISTORY_CUTOFF)continue;
 
       const stats=friendlyRoundStats(pd,scoreMap,holes,game);
 
@@ -1082,6 +1102,9 @@ rounds=rounds.filter(r=>{
       for(const c of comps){
         const cid=String(c.id||c.competition_id||'');
         if(!cid)continue;
+        const summaryDate=String(c.competition_date||c.date||'').slice(0,10);
+        if(NLGS_TEST_COMPETITION_IDS.has(cid)||isTestHandicapRound({competitionId:cid,competitionName:c.name||c.competition_name||''}))continue;
+        if(isGaryGudgeon()&&summaryDate&&summaryDate<=GARY_HISTORY_CUTOFF)continue;
 
         // Roger's verified master history already covers all rounds through
         // 16 October 2026; do not re-import those historical competition rounds.
@@ -1095,6 +1118,9 @@ rounds=rounds.filter(r=>{
 
         const data=detail.data;
         const comp=data.competition||c;
+        const finalCompDate=String(comp.competition_date||comp.date||c.competition_date||c.date||'').slice(0,10);
+        if(isTestHandicapRound({competitionId:cid,competitionName:comp.name||c.name||''}))continue;
+        if(isGaryGudgeon()&&finalCompDate&&finalCompDate<=GARY_HISTORY_CUTOFF)continue;
         const meId=String(m.id||m.member_id||'');
         const leeCourse=String(comp.name||c.name||'').toLowerCase();
         if(meId===LEE_TURNER_ID &&
@@ -1222,6 +1248,8 @@ if(testCompetitionIds.includes(
               date:comp.round_date,
               gross:scores.reduce((sum,s)=>sum+Number(s.strokes||0),0)
             };
+            if(isTestHandicapRound(entry))continue;
+            if(isGaryGudgeon()&&String(entry.date||'').slice(0,10)<=GARY_HISTORY_CUTOFF)continue;
 
             if(existing){
               Object.assign(existing,entry);
@@ -1293,6 +1321,8 @@ if(testCompetitionIds.includes(
                   holesPlayed:gross.filter(v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>0).length,
                   resultSummary:match.result_summary||'Completed knockout match'
                 };
+                if(isTestHandicapRound(entry))continue;
+                if(isGaryGudgeon()&&String(entry.date||'').slice(0,10)<=GARY_HISTORY_CUTOFF)continue;
                 if(existing){
                   Object.assign(existing,entry);
                 }else{
@@ -1326,6 +1356,7 @@ if(testCompetitionIds.includes(
                    Number(r.diff)===23.3);
         });
       }
+      rounds=rounds.filter(r=>!isTestHandicapRound(r));
       rounds=enforceRogerHistoryCutoff(rounds);
       rounds=enforceGaryHistoryCutoff(rounds);
       rounds.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
