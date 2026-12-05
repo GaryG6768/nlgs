@@ -8237,10 +8237,9 @@ if(String(m && (m.id||m.member_id) || '')==='776a7e18-c032-42b0-a9ca-57a56a8531c
 
       <div class="card" id="nlgsHcpSyncCard">
         <div class="label">NLGS ROUND SYNC</div>
-        <div class="small" style="line-height:1.5;margin-top:8px">
-          Completed NLGS competition rounds and completed Friendly Games are imported automatically and used as score differentials in the WHS scoring record.
+          <div class="small" style="line-height:1.5;margin-top:8px">
+          Completed NLGS competition rounds and completed Friendly Games are checked and imported automatically. No manual sync is needed.
         </div>
-        <button class="btn" style="margin-top:10px" onclick="nlgsHcpSyncRounds()">SYNC COMPLETED ROUNDS</button>
         <div id="nlgsHcpSyncMsg" class="small" style="margin-top:8px"></div>
       </div>
 
@@ -9416,7 +9415,11 @@ correctKnownRoundDates();
         setTimeout(()=>{
           addHomeTile();
           updateGarySyncCard();
-          if(id==='handicapTracker'||id==='mygolf')render();
+        if(id==='handicapTracker'||id==='mygolf'){
+  render();
+  if(typeof window.nlgsHcpRunAutoSync==='function')
+    window.nlgsHcpRunAutoSync();
+}
         },0);
       };
       window.nlgsHcpShowWrappedV3=true;
@@ -9445,7 +9448,8 @@ correctKnownRoundDates();
           }
         }
       };
-
+      
+      window.nlgsHcpRunAutoSync=runAutoSync;
       // The main NLGS login calls openApp(member). This runs immediately
       // after a successful login, when nlgsMember is already stored.
       const wrapOpenApp=()=>{
@@ -9481,6 +9485,11 @@ correctKnownRoundDates();
           clearInterval(retry);
         }
       },500);
+
+        // Automatically re-check every five minutes.
+      setInterval(()=>{
+        if(getMember())runAutoSync();
+      },300000);
 
       // Re-sync when the app returns to the foreground.
       document.addEventListener('visibilitychange',()=>{
