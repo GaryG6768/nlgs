@@ -1,6 +1,28 @@
-const CACHE = 'nlgs-shell-v8-offline-startup';
+const CACHE = 'nlgs-shell-v9-login-repair';
 
-// Pre-cache the app shell so the installed app can start without internet.
+function repairHtml(html) {
+  // Remove only the obsolete demo script that redeclares real app globals.
+  let removedLegacyDemo = false;
+  html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, tag => {
+    if (!removedLegacyDemo &&
+        tag.includes('const holes=[') &&
+        tag.includes('function renderScore()') &&
+        tag.includes('function saveScore()') &&
+        tag.includes('renderLeader();renderScore();')) {
+      removedLegacyDemo = true;
+      return '';
+    }
+    return tag;
+  });
+
+  // Parser-blocking fallback: the next inline script waits for unpkg if jsDelivr fails.
+  const cdn = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>';
+  const fallback = `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write(unescape('%3Cscript src=https://unpkg.com/@supabase/supabase-js@2%3E%3C/script%3E'))"></script>`;
+  if (html.includes(cdn)) html = html.replace(cdn, fallback);
+  return html;
+}
+
+// Pre-cache the app shell, applying the startup repair.
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -8,7 +30,10 @@ self.addEventListener('install', event => {
       try {
         const response = await fetch(url, { cache: 'reload' });
         if (response && response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
-          await cache.put(url, response.clone());
+          const html = repairHtml(await response.text());
+          await cache.put(url, new Response(html, {
+            status: response.status, statusText: response.statusText, headers: response.headers
+          }));
         }
       } catch (_) { /* A later online visit can populate the cache. */ }
     }
@@ -35,8 +60,8 @@ self.addEventListener('fetch', event => {
         const response = await fetch(req, { cache: 'no-store' });
         const type = response.headers.get('content-type') || '';
         if (!response.ok || !type.includes('text/html')) return response;
+        const html = repairHtml(await response.text());
 
-        const html = await response.text();
         // Preserve the existing NLGS scoring-screen scroll fix.
         const fix = `<script>
 (function(){
@@ -77,17 +102,15 @@ self.addEventListener('fetch', event => {
 })();
 </script>`;
         const patched = new Response(html.replace('</body>', fix + '</body>'), {
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers
+          status: response.status, statusText: response.statusText, headers: response.headers
         });
-        // Cache the actual patched page at the requested URL and app-shell URLs.
         await cache.put(req, patched.clone());
         await cache.put('./index.html', patched.clone());
         await cache.put('./', patched.clone());
         return patched;
       } catch (_) {
-        return (await cache.match(req)) || (await cache.match('./')) || (await cache.match('./index.html')) || Response.error();
+        return (await cache.match(req)) || (await cache.match('./')) ||
+               (await cache.match('./index.html')) || Response.error();
       }
     })());
     return;
