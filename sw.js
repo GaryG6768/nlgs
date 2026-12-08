@@ -1,21 +1,25 @@
-const CACHE = 'nlgs-shell-v9-login-repair';
+const CACHE = 'nlgs-shell-v10-login-repair';
 
 function repairHtml(html) {
-  // Remove only the obsolete demo script that redeclares real app globals.
+  // Remove the obsolete embedded demo/scoring script. The previous matcher
+  // also required a renderLeader();renderScore(); call which is not present
+  // in the live script, so the repair never ran.
   let removedLegacyDemo = false;
   html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, tag => {
     if (!removedLegacyDemo &&
-        tag.includes('const holes=[') &&
-        tag.includes('function renderScore()') &&
-        tag.includes('function saveScore()') &&
-        tag.includes('renderLeader();renderScore();')) {
+        /\bconst\s+holes\s*=\s*\[/.test(tag) &&
+        /\bfunction\s+renderScore\s*\(/.test(tag) &&
+        /\bfunction\s+saveScore\s*\(/.test(tag) &&
+        tag.includes("localStorage.getItem('nlgsScores'") &&
+        tag.includes("['John Smith',14,42]")) {
       removedLegacyDemo = true;
       return '';
     }
     return tag;
   });
 
-  // Parser-blocking fallback: the next inline script waits for unpkg if jsDelivr fails.
+  // Keep the Supabase CDN fallback parser-blocking so the following app
+  // scripts cannot run before the fallback library has loaded.
   const cdn = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>';
   const fallback = `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write(unescape('%3Cscript src=https://unpkg.com/@supabase/supabase-js@2%3E%3C/script%3E'))"></script>`;
   if (html.includes(cdn)) html = html.replace(cdn, fallback);
