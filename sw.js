@@ -1,73 +1,7 @@
-const CACHE = 'nlgs-shell-v10-login-repair';
+const CACHE = 'nlgs-shell-v11-preserve-app-scripts';
 
-function repairHtml(html) {
-  // Remove the obsolete embedded demo/scoring script. The previous matcher
-  // also required a renderLeader();renderScore(); call which is not present
-  // in the live script, so the repair never ran.
-  let removedLegacyDemo = false;
-  html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, tag => {
-    if (!removedLegacyDemo &&
-        /\bconst\s+holes\s*=\s*\[/.test(tag) &&
-        /\bfunction\s+renderScore\s*\(/.test(tag) &&
-        /\bfunction\s+saveScore\s*\(/.test(tag) &&
-        tag.includes("localStorage.getItem('nlgsScores'") &&
-        tag.includes("['John Smith',14,42]")) {
-      removedLegacyDemo = true;
-      return '';
-    }
-    return tag;
-  });
-
-  // Keep the Supabase CDN fallback parser-blocking so the following app
-  // scripts cannot run before the fallback library has loaded.
-  const cdn = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>';
-  const fallback = `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write(unescape('%3Cscript src=https://unpkg.com/@supabase/supabase-js@2%3E%3C/script%3E'))"></script>`;
-  if (html.includes(cdn)) html = html.replace(cdn, fallback);
-  return html;
-}
-
-// Pre-cache the app shell, applying the startup repair.
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    for (const url of ['./', './index.html']) {
-      try {
-        const response = await fetch(url, { cache: 'reload' });
-        if (response && response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
-          const html = repairHtml(await response.text());
-          await cache.put(url, new Response(html, {
-            status: response.status, statusText: response.statusText, headers: response.headers
-          }));
-        }
-      } catch (_) { /* A later online visit can populate the cache. */ }
-    }
-    await self.skipWaiting();
-  })());
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys => Promise.all(
-      keys.filter(key => key.startsWith('nlgs-shell-') && key !== CACHE).map(key => caches.delete(key))
-    )).then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', event => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-
-  if (req.mode === 'navigate') {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      try {
-        const response = await fetch(req, { cache: 'no-store' });
-        const type = response.headers.get('content-type') || '';
-        if (!response.ok || !type.includes('text/html')) return response;
-        const html = repairHtml(await response.text());
-
-        // Preserve the existing NLGS scoring-screen scroll fix.
-        const fix = `<script>
+function addScoringScrollFix(html) {
+  const fix = `<script>
 (function(){
   function scoringTop(){
     const s=document.getElementById('competitionScoringNLGS');
@@ -105,7 +39,47 @@ self.addEventListener('fetch', event => {
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();
 </script>`;
-        const patched = new Response(html.replace('</body>', fix + '</body>'), {
+  return html.includes('</body>') ? html.replace('</body>', fix + '</body>') : html + fix;
+}
+
+// Never remove or rewrite scripts in index.html: the app's main script
+// contains global handlers used by the login, navigation and scoring buttons.
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    for (const url of ['./', './index.html']) {
+      try {
+        const response = await fetch(url, { cache: 'reload' });
+        if (response && response.ok && (response.headers.get('content-type') || '').includes('text/html')) {
+          await cache.put(url, response.clone());
+        }
+      } catch (_) {}
+    }
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(keys => Promise.all(
+      keys.filter(key => key.startsWith('nlgs-shell-') && key !== CACHE).map(key => caches.delete(key))
+    )).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  if (req.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const response = await fetch(req, { cache: 'no-store' });
+        const type = response.headers.get('content-type') || '';
+        if (!response.ok || !type.includes('text/html')) return response;
+        const html = addScoringScrollFix(await response.text());
+        const patched = new Response(html, {
           status: response.status, statusText: response.statusText, headers: response.headers
         });
         await cache.put(req, patched.clone());
