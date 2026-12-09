@@ -1,28 +1,11 @@
-const CACHE = 'nlgs-shell-v11-admin-whs-rounds';
+const CACHE = 'nlgs-shell-v12-restore-app-scripts';
 
 function repairHtml(html) {
-  // Remove the obsolete embedded demo/scoring script. The previous matcher
-  // also required a renderLeader();renderScore(); call which is not present
-  // in the live script, so the repair never ran.
-  let removedLegacyDemo = false;
-  html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, tag => {
-    if (!removedLegacyDemo &&
-        /\bconst\s+holes\s*=\s*\[/.test(tag) &&
-        /\bfunction\s+renderScore\s*\(/.test(tag) &&
-        /\bfunction\s+saveScore\s*\(/.test(tag) &&
-        tag.includes("localStorage.getItem('nlgsScores'") &&
-        tag.includes("['John Smith',14,42]")) {
-      removedLegacyDemo = true;
-      return '';
-    }
-    return tag;
-  });
-
-  // Keep the Supabase CDN fallback parser-blocking so the following app
-  // scripts cannot run before the fallback library has loaded.
-  const cdn = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>';
-  const fallback = `<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write(unescape('%3Cscript src=https://unpkg.com/@supabase/supabase-js@2%3E%3C/script%3E'))"></script>`;
-  if (html.includes(cdn)) html = html.replace(cdn, fallback);
+  // IMPORTANT: Do not remove any inline script from index.html.
+  // The main app script contains shared navigation, login-adjacent flows,
+  // Friendly Game logic and other functions used by buttons throughout NLGS.
+  // Removing that whole script makes every navigation/button handler fail.
+  // Supabase now has its own asynchronous CDN fallback in index.html.
   return html;
 }
 
